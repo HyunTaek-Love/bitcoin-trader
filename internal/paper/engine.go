@@ -10,11 +10,15 @@ import (
 	"github.com/HyunTaek-Love/bitcoin-trader/internal/strategy"
 )
 
-const DefaultFeeRate = 0.0005
+const (
+	DefaultFeeRate      = 0.0005
+	DefaultSlippageRate = 0.0005
+)
 
 type Config struct {
-	AccountID string
-	FeeRate   float64
+	AccountID    string
+	FeeRate      float64
+	SlippageRate float64
 }
 
 type Engine struct {
@@ -48,6 +52,13 @@ func NewEngine(
 		math.IsNaN(config.FeeRate) ||
 		math.IsInf(config.FeeRate, 0) {
 		return nil, fmt.Errorf("invalid fee rate")
+	}
+
+	if config.SlippageRate < 0 ||
+		config.SlippageRate >= 1 ||
+		math.IsNaN(config.SlippageRate) ||
+		math.IsInf(config.SlippageRate, 0) {
+		return nil, fmt.Errorf("invalid slippage rate")
 	}
 
 	return &Engine{
@@ -259,7 +270,7 @@ func (e *Engine) calculateBuy(
 	account storage.PaperAccount,
 	candle market.Candle,
 ) (storage.PaperTrade, storage.PaperAccount, error) {
-	price := candle.Open
+	price := candle.Open * (1 + e.config.SlippageRate)
 
 	// Spend all available cash, including the trading fee.
 	grossAmount := account.Cash / (1 + e.config.FeeRate)
@@ -308,7 +319,7 @@ func (e *Engine) calculateSell(
 	account storage.PaperAccount,
 	candle market.Candle,
 ) (storage.PaperTrade, storage.PaperAccount, error) {
-	price := candle.Open
+	price := candle.Open * (1 - e.config.SlippageRate)
 	volume := account.AssetVolume
 
 	grossAmount := price * volume

@@ -122,14 +122,16 @@ func runPaperTrading(
 	fmt.Printf("Market    : %s\n", account.Market)
 	fmt.Printf("Interval  : %d minutes\n", account.Unit)
 	fmt.Printf("Fee Rate  : %.4f%%\n", paper.DefaultFeeRate*100)
+	fmt.Printf("Slippage  : %.4f%%\n", paper.DefaultSlippageRate*100)
 	fmt.Println("Real orders: DISABLED")
 	fmt.Println("================================")
 
 	engine, err := paper.NewEngine(
 		store,
 		paper.Config{
-			AccountID: account.AccountID,
-			FeeRate:   paper.DefaultFeeRate,
+			AccountID:    account.AccountID,
+			FeeRate:      paper.DefaultFeeRate,
+			SlippageRate: paper.DefaultSlippageRate,
 		},
 	)
 	if err != nil {
