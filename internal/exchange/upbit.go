@@ -184,7 +184,7 @@ func (c *UpbitClient) getMinuteCandles(
 			)
 		}
 
-		candles = append(candles, market.Candle{
+		candle := market.Candle{
 			Market:      item.Market,
 			Time:        candleTime.UTC(),
 			Open:        item.OpeningPrice,
@@ -193,7 +193,18 @@ func (c *UpbitClient) getMinuteCandles(
 			Close:       item.TradePrice,
 			Volume:      item.TradeVolume,
 			TradeAmount: item.TradeAmount,
-		})
+		}
+
+		if err := candle.Validate(); err != nil {
+			return nil, fmt.Errorf(
+				"invalid candle from Upbit API (market=%s, time=%s): %w",
+				candle.Market,
+				candle.Time.Format(time.RFC3339),
+				err,
+			)
+		}
+
+		candles = append(candles, candle)
 	}
 
 	// Sort candles from oldest to newest.

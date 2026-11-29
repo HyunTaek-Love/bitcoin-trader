@@ -134,3 +134,40 @@ func TestGetMinuteCandlesBeforeRejectsZeroTime(t *testing.T) {
 		t.Fatal("expected error for zero time")
 	}
 }
+
+func TestGetMinuteCandlesRejectsInvalidCandle(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(
+		func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+
+			fmt.Fprint(w, `[
+				{
+					"market": "KRW-BTC",
+					"candle_date_time_utc": "2026-01-01T00:00:00",
+					"opening_price": 100000000,
+					"high_price": 99000000,
+					"low_price": 98000000,
+					"trade_price": 100500000,
+					"candle_acc_trade_volume": 1.5,
+					"candle_acc_trade_price": 150000000
+				}
+			]`)
+		},
+	))
+	defer server.Close()
+
+	client := NewUpbitClient()
+	client.httpClient = server.Client()
+	client.baseURL = server.URL
+
+	_, err := client.GetMinuteCandles(
+		context.Background(),
+		"KRW-BTC",
+		5,
+		1,
+	)
+
+	if err == nil {
+		t.Fatal("expected error for invalid candle")
+	}
+}
