@@ -208,10 +208,20 @@ func run(
 
 					if execution.Executed {
 						log.Printf(
-							"[ORDER] UUID=%s | State=%s",
+							"[ORDER] UUID=%s | State=%s | Executed=%s BTC | Remaining=%s BTC | Fee=%s KRW",
 							execution.OrderUUID,
 							execution.OrderState,
+							execution.ExecutedVolume,
+							execution.RemainingVolume,
+							execution.PaidFee,
 						)
+
+						if execution.StatusCheckError != "" {
+							log.Printf(
+								"[ORDER] Status check failed: %s",
+								execution.StatusCheckError,
+							)
+						}
 					}
 				}
 

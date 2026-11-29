@@ -16,6 +16,7 @@ type Broker interface {
 	GetAccounts(ctx context.Context) ([]exchange.Account, error)
 	CreateMarketBuyOrder(ctx context.Context, market, amount string) (*exchange.Order, error)
 	CreateMarketSellOrder(ctx context.Context, market, volume string) (*exchange.Order, error)
+	GetOrder(ctx context.Context, orderUUID string) (*exchange.Order, error)
 }
 
 type Config struct {
@@ -26,16 +27,20 @@ type Config struct {
 }
 
 type ExecutionResult struct {
-	Action     strategy.Action
-	Executed   bool
-	DryRun     bool
-	Market     string
-	Side       string
-	AmountKRW  float64
-	VolumeBTC  float64
-	OrderUUID  string
-	OrderState string
-	Reason     string
+	Action           strategy.Action
+	Executed         bool
+	DryRun           bool
+	Market           string
+	Side             string
+	AmountKRW        float64
+	VolumeBTC        float64
+	OrderUUID        string
+	OrderState       string
+	ExecutedVolume   string
+	RemainingVolume  string
+	PaidFee          string
+	StatusCheckError string
+	Reason           string
 }
 
 type Executor struct {
@@ -143,6 +148,8 @@ func (e *Executor) Execute(
 		result.OrderState = order.State
 		result.Reason = "Market buy order submitted"
 
+		e.refreshOrderStatus(ctx, result)
+
 	case strategy.Sell:
 		if btc <= 0 {
 			result.Reason = "SELL blocked: no available BTC position"
@@ -184,6 +191,8 @@ func (e *Executor) Execute(
 		result.OrderUUID = order.UUID
 		result.OrderState = order.State
 		result.Reason = "Market sell order submitted"
+
+		e.refreshOrderStatus(ctx, result)
 	}
 
 	return result, nil
@@ -221,4 +230,25 @@ func isPositiveFinite(value float64) bool {
 
 func isNonNegativeFinite(value float64) bool {
 	return value >= 0 && !math.IsNaN(value) && !math.IsInf(value, 0)
+}
+
+func (e *Executor) refreshOrderStatus(
+	ctx context.Context,
+	result *ExecutionResult,
+) {
+	order, err := e.broker.GetOrder(ctx, result.OrderUUID)
+	if err != nil {
+		result.StatusCheckError = err.Error()
+		return
+	}
+
+	if order == nil {
+		result.StatusCheckError = "empty order status response"
+		return
+	}
+
+	result.OrderState = order.State
+	result.ExecutedVolume = order.ExecutedVolume
+	result.RemainingVolume = order.RemainingVolume
+	result.PaidFee = order.PaidFee
 }

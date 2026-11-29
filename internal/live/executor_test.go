@@ -10,14 +10,17 @@ import (
 )
 
 type fakeBroker struct {
-	accounts   []exchange.Account
-	buyCalls   int
-	sellCalls  int
-	buyAmount  string
-	sellVolume string
-	order      *exchange.Order
-	accountErr error
-	orderErr   error
+	accounts      []exchange.Account
+	buyCalls      int
+	sellCalls     int
+	buyAmount     string
+	sellVolume    string
+	order         *exchange.Order
+	accountErr    error
+	orderErr      error
+	getOrderCalls int
+	queriedOrder  *exchange.Order
+	getOrderErr   error
 }
 
 func (f *fakeBroker) GetAccounts(context.Context) ([]exchange.Account, error) {
@@ -43,6 +46,23 @@ func (f *fakeBroker) CreateMarketSellOrder(
 	if f.orderErr != nil {
 		return nil, f.orderErr
 	}
+	return f.order, nil
+}
+
+func (f *fakeBroker) GetOrder(
+	_ context.Context,
+	_ string,
+) (*exchange.Order, error) {
+	f.getOrderCalls++
+
+	if f.getOrderErr != nil {
+		return nil, f.getOrderErr
+	}
+
+	if f.queriedOrder != nil {
+		return f.queriedOrder, nil
+	}
+
 	return f.order, nil
 }
 
@@ -93,6 +113,13 @@ func TestExecutorLiveBuy(t *testing.T) {
 			UUID:  "test-buy-uuid",
 			State: "wait",
 		},
+		queriedOrder: &exchange.Order{
+			UUID:            "test-buy-uuid",
+			State:           "done",
+			ExecutedVolume:  "0.0001",
+			RemainingVolume: "0",
+			PaidFee:         "5",
+		},
 	}
 
 	executor, err := NewExecutor(broker, Config{
@@ -121,6 +148,27 @@ func TestExecutorLiveBuy(t *testing.T) {
 	if broker.buyCalls != 1 || broker.buyAmount != "10000" {
 		t.Fatalf("unexpected buy request: calls=%d amount=%s",
 			broker.buyCalls, broker.buyAmount)
+	}
+	if broker.getOrderCalls != 1 {
+		t.Fatalf(
+			"expected one order status request, got %d",
+			broker.getOrderCalls,
+		)
+	}
+
+	if result.OrderState != "done" {
+		t.Fatalf("expected done state, got %s", result.OrderState)
+	}
+
+	if result.ExecutedVolume != "0.0001" {
+		t.Fatalf(
+			"unexpected executed volume: %s",
+			result.ExecutedVolume,
+		)
+	}
+
+	if result.PaidFee != "5" {
+		t.Fatalf("unexpected paid fee: %s", result.PaidFee)
 	}
 }
 
