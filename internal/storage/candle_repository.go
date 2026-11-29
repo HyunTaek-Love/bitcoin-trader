@@ -64,8 +64,13 @@ func (s *SQLiteStore) SaveCandles(
 	var affected int64
 
 	for _, candle := range candles {
-		if candle.Market == "" || candle.Time.IsZero() {
-			return 0, fmt.Errorf("invalid candle data")
+		if err := candle.Validate(); err != nil {
+			return 0, fmt.Errorf(
+				"invalid candle data (market=%s, time=%s): %w",
+				candle.Market,
+				candle.Time.Format(time.RFC3339),
+				err,
+			)
 		}
 
 		result, err := stmt.ExecContext(

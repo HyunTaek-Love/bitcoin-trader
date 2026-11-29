@@ -148,10 +148,14 @@ func TestStreamProcessorSkipsMissedCandle(t *testing.T) {
 	)
 
 	first := market.Candle{
-		Market: "KRW-BTC",
-		Time:   start,
-		Open:   100000000,
-		Close:  100000000,
+		Market:      "KRW-BTC",
+		Time:        start,
+		Open:        100000000,
+		High:        101000000,
+		Low:         99000000,
+		Close:       100000000,
+		Volume:      1,
+		TradeAmount: 100000000,
 	}
 
 	if _, err := processor.HandleCandle(ctx, first); err != nil {
@@ -410,6 +414,91 @@ func TestStreamProcessorEvaluatesAcrossEmptyIntervals(t *testing.T) {
 
 	if result == nil {
 		t.Fatal("expected strategy evaluation across empty intervals")
+	}
+
+	if !result.Evaluated {
+		t.Fatal("expected strategy to be evaluated")
+	}
+
+	if result.Executed {
+		t.Fatal("HOLD signal must not execute a trade")
+	}
+}
+
+func TestStreamProcessorRestoresLastStoredCandle(t *testing.T) {
+	engine, store := setupPaperEngine(t)
+	ctx := context.Background()
+
+	start := time.Date(
+		2026, 1, 1, 0, 0, 0, 0,
+		time.UTC,
+	)
+
+	history := make([]market.Candle, strategy.MinimumCandles)
+
+	for i := range history {
+		history[i] = market.Candle{
+			Market:      "KRW-BTC",
+			Time:        start.Add(time.Duration(i*5) * time.Minute),
+			Open:        100000000,
+			High:        101000000,
+			Low:         99000000,
+			Close:       100000000,
+			Volume:      1,
+			TradeAmount: 100000000,
+		}
+	}
+
+	if _, err := store.SaveCandles(ctx, 5, history); err != nil {
+		t.Fatal(err)
+	}
+
+	processor, err := NewStreamProcessor(
+		store,
+		engine,
+		"KRW-BTC",
+		5,
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := processor.Restore(ctx); err != nil {
+		t.Fatalf("Restore failed: %v", err)
+	}
+
+	if !processor.initialized {
+		t.Fatal("expected processor to be initialized")
+	}
+
+	expectedTime := history[len(history)-1].Time
+
+	if !processor.currentCandleTime.Equal(expectedTime) {
+		t.Fatalf(
+			"unexpected restored time: expected=%s actual=%s",
+			expectedTime,
+			processor.currentCandleTime,
+		)
+	}
+
+	// The next candle must trigger strategy evaluation.
+	nextCandle := market.Candle{
+		Market: "KRW-BTC",
+		Time:   expectedTime.Add(5 * time.Minute),
+		Open:   100000000,
+		High:   101000000,
+		Low:    99000000,
+		Close:  100000000,
+		Volume: 1,
+	}
+
+	result, err := processor.HandleCandle(ctx, nextCandle)
+	if err != nil {
+		t.Fatalf("HandleCandle failed: %v", err)
+	}
+
+	if result == nil {
+		t.Fatal("expected strategy evaluation after restoration")
 	}
 
 	if !result.Evaluated {
