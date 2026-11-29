@@ -52,6 +52,44 @@ type websocketErrorResponse struct {
 	} `json:"error"`
 }
 
+func parseWebSocketCandle(
+	response candleWebSocketResponse,
+) (market.Candle, error) {
+	if response.Code == "" || response.CandleTimeUTC == "" {
+		return market.Candle{}, fmt.Errorf("unexpected websocket message")
+	}
+
+	candleTime, err := time.Parse(
+		"2006-01-02T15:04:05",
+		response.CandleTimeUTC,
+	)
+	if err != nil {
+		return market.Candle{}, fmt.Errorf("parse candle time: %w", err)
+	}
+
+	candle := market.Candle{
+		Market:      response.Code,
+		Time:        candleTime.UTC(),
+		Open:        response.OpeningPrice,
+		High:        response.HighPrice,
+		Low:         response.LowPrice,
+		Close:       response.TradePrice,
+		Volume:      response.TradeVolume,
+		TradeAmount: response.TradeAmount,
+	}
+
+	if err := candle.Validate(); err != nil {
+		return market.Candle{}, fmt.Errorf(
+			"invalid websocket candle (market=%s, time=%s): %w",
+			candle.Market,
+			candle.Time.Format(time.RFC3339),
+			err,
+		)
+	}
+
+	return candle, nil
+}
+
 // StreamMinuteCandles subscribes to Upbit minute candle updates.
 func (c *UpbitWebSocketClient) StreamMinuteCandles(
 	ctx context.Context,
@@ -201,27 +239,9 @@ func (c *UpbitWebSocketClient) StreamMinuteCandles(
 			return fmt.Errorf("decode candle: %w", err)
 		}
 
-		if response.Code == "" || response.CandleTimeUTC == "" {
-			return fmt.Errorf("unexpected websocket message")
-		}
-
-		candleTime, err := time.Parse(
-			"2006-01-02T15:04:05",
-			response.CandleTimeUTC,
-		)
+		candle, err := parseWebSocketCandle(response)
 		if err != nil {
-			return fmt.Errorf("parse candle time: %w", err)
-		}
-
-		candle := market.Candle{
-			Market:      response.Code,
-			Time:        candleTime.UTC(),
-			Open:        response.OpeningPrice,
-			High:        response.HighPrice,
-			Low:         response.LowPrice,
-			Close:       response.TradePrice,
-			Volume:      response.TradeVolume,
-			TradeAmount: response.TradeAmount,
+			return err
 		}
 
 		if err := onCandle(candle); err != nil {
