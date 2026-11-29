@@ -47,6 +47,12 @@ func main() {
 		"Trading fee rate (0.0005 = 0.05%)",
 	)
 
+	slippageRate := flag.Float64(
+		"slippage",
+		0.0005,
+		"Estimated slippage rate (0.0005 = 0.05%)",
+	)
+
 	flag.Parse()
 
 	ctx := context.Background()
@@ -90,6 +96,7 @@ func main() {
 		backtest.Config{
 			InitialCapital: *initialCapital,
 			FeeRate:        *feeRate,
+			SlippageRate:   *slippageRate,
 		},
 	)
 	if err != nil {

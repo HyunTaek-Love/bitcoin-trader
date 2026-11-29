@@ -11,6 +11,7 @@ import (
 type Config struct {
 	InitialCapital float64
 	FeeRate        float64
+	SlippageRate   float64
 }
 
 type Trade struct {
@@ -62,6 +63,13 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 		return Result{}, fmt.Errorf("invalid fee rate")
 	}
 
+	if config.SlippageRate < 0 ||
+		config.SlippageRate >= 1 ||
+		math.IsNaN(config.SlippageRate) ||
+		math.IsInf(config.SlippageRate, 0) {
+		return Result{}, fmt.Errorf("invalid slippage rate")
+	}
+
 	for i, candle := range candles {
 		if candle.Time.IsZero() ||
 			candle.Open <= 0 ||
@@ -109,7 +117,7 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 		case strategy.Buy:
 			if quantity == 0 {
 				entryCapital = cash
-				entryPrice = nextCandle.Open
+				entryPrice = nextCandle.Open * (1 + config.SlippageRate)
 				entryTime = nextCandle.Time.Format("2006-01-02 15:04:05")
 
 				// Include the buy-side fee in the purchase cost.
@@ -119,7 +127,9 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 
 		case strategy.Sell:
 			if quantity > 0 {
-				grossAmount := quantity * nextCandle.Open
+				exitPrice := nextCandle.Open * (1 - config.SlippageRate)
+
+				grossAmount := quantity * exitPrice
 				cash = grossAmount * (1 - config.FeeRate)
 
 				profit := cash - entryCapital
@@ -128,7 +138,7 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 					EntryTime:  entryTime,
 					ExitTime:   nextCandle.Time.Format("2006-01-02 15:04:05"),
 					EntryPrice: entryPrice,
-					ExitPrice:  nextCandle.Open,
+					ExitPrice:  exitPrice,
 					Quantity:   quantity,
 					Profit:     profit,
 					ProfitPct:  profit / entryCapital * 100,
@@ -148,7 +158,16 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 		}
 
 		// Calculate equity using the next candle's closing price.
-		equity := cash + quantity*nextCandle.Close
+		equity := cash
+
+		if quantity > 0 {
+			liquidationPrice := nextCandle.Close *
+				(1 - config.SlippageRate)
+
+			equity += quantity *
+				liquidationPrice *
+				(1 - config.FeeRate)
+		}
 
 		if equity > peakEquity {
 			peakEquity = equity
@@ -165,7 +184,9 @@ func Run(candles []market.Candle, config Config) (Result, error) {
 	if quantity > 0 {
 		lastCandle := candles[len(candles)-1]
 
-		grossAmount := quantity * lastCandle.Close
+		exitPrice := lastCandle.Close * (1 - config.SlippageRate)
+
+		grossAmount := quantity * exitPrice
 		cash = grossAmount * (1 - config.FeeRate)
 
 		profit := cash - entryCapital
@@ -261,13 +282,15 @@ func calculateBuyAndHold(
 	firstPrice := candles[0].Open
 	lastPrice := candles[len(candles)-1].Close
 
-	// Buy BTC with the entire initial capital.
-	quantity := config.InitialCapital /
-		(firstPrice * (1 + config.FeeRate))
+	entryPrice := firstPrice * (1 + config.SlippageRate)
 
-	// Sell all BTC at the last candle's closing price.
+	quantity := config.InitialCapital /
+		(entryPrice * (1 + config.FeeRate))
+
+	exitPrice := lastPrice * (1 - config.SlippageRate)
+
 	finalCapital := quantity *
-		lastPrice *
+		exitPrice *
 		(1 - config.FeeRate)
 
 	return finalCapital,

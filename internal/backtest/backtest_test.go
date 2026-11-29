@@ -85,3 +85,47 @@ func makeTestCandles(count int) []market.Candle {
 
 	return candles
 }
+
+func TestRunInvalidSlippageRate(t *testing.T) {
+	candles := makeTestCandles(100)
+
+	_, err := Run(candles, Config{
+		InitialCapital: 100000,
+		FeeRate:        0.0005,
+		SlippageRate:   1.0,
+	})
+
+	if err == nil {
+		t.Fatal("expected error for invalid slippage rate")
+	}
+}
+
+func TestCalculateBuyAndHoldIncludesSlippage(t *testing.T) {
+	candles := makeTestCandles(100)
+
+	withoutSlippage, _ := calculateBuyAndHold(
+		candles,
+		Config{
+			InitialCapital: 100000,
+			FeeRate:        0.0005,
+			SlippageRate:   0,
+		},
+	)
+
+	withSlippage, _ := calculateBuyAndHold(
+		candles,
+		Config{
+			InitialCapital: 100000,
+			FeeRate:        0.0005,
+			SlippageRate:   0.0005,
+		},
+	)
+
+	if withSlippage >= withoutSlippage {
+		t.Fatalf(
+			"expected slippage to reduce final capital: without=%.2f with=%.2f",
+			withoutSlippage,
+			withSlippage,
+		)
+	}
+}
